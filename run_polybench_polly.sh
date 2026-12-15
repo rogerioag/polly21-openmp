@@ -3,6 +3,9 @@
 #   base      : clang -O3
 #   polly     : -O3 + Polly (tiling/fusão, sequencial)
 #   polly-omp : -O3 + Polly + paralelização automática com OpenMP (libomp)
+#   polly-omp-nopm : como polly-omp, mas sem a otimização por casamento de padrão
+#               de multiplicação de matrizes (que deixa gemm/2mm/3mm sequenciais)
+#   VARIANTS="base polly-omp" limita as variantes executadas.
 #
 # Uso: ./run_polybench_polly.sh <dir_polybench> ["DATASETS"] [THREADS] [REPS]
 #   ex.: ./run_polybench_polly.sh ~/PolyBenchC-4.2.1 "MEDIUM LARGE EXTRALARGE" 16 5
@@ -49,7 +52,10 @@ declare -A FLAGS=(
   [base]=""
   [polly]="$POLLY"
   [polly-omp]="$POLLY_OMP"
+  [polly-omp-nopm]="$POLLY_OMP -mllvm -polly-pattern-matching-based-opts=false"
 )
+VARIANTS=${VARIANTS:-base polly polly-omp polly-omp-nopm}
+for v in $VARIANTS; do [ -n "${FLAGS[$v]+x}" ] || { echo "variante desconhecida: $v" >&2; exit 1; }; done
 
 if [ "$SIZES" = runtime ]; then
   python3 "$HERE/runtime-sizes/gen_sizes.py" "$PB" "$OUT/sizes" >/dev/null
@@ -68,7 +74,7 @@ fi
   echo "threads:     $THREADS    repetições: $REPS"
   echo "compilador:  $($CC --version | head -1)"
   echo "flags comuns: $COMMON"
-  for v in base polly polly-omp; do echo "variante $v: ${FLAGS[$v]}" | tr -s ' '; done
+  for v in $VARIANTS; do echo "variante $v: ${FLAGS[$v]}" | tr -s ' '; done
 } > "$OUT/manifest.txt"
 
 # só <kernel>/<kernel>.c — ignora arquivos auxiliares como medley/nussinov/Nussinov.orig.c
@@ -97,7 +103,7 @@ run() {  # run <bin> <kernel> <variante> <dataset> [env...]
 
 for src in "${KERNELS[@]}"; do
   k=$(basename "$src" .c)
-  for v in base polly polly-omp; do
+  for v in $VARIANTS; do
     if [ "$SIZES" = runtime ]; then
       bin="$OUT/bin/$k.$v"
       if ! compile "$src" "$v" "$bin" "$OUT/remarks/$k.$v.txt" \
@@ -123,6 +129,7 @@ for src in "${KERNELS[@]}"; do
   done
 done
 
-python3 "$HERE/ompscan.py" --quiet --csv "$OUT/omp-structure.csv" "$OUT"/ir/*.ll || true
+# só as funções kernel_* (o Polly também paraleliza init_array, fora do tempo medido)
+python3 "$HERE/ompscan.py" --quiet --functions '^kernel_' --csv "$OUT/omp-structure.csv" "$OUT"/ir/*.ll || true
 ln -sfn "$(basename "$OUT")" "$HERE/results/latest"
 echo "Resultados em $OUT  (results/latest aponta para esta execução)"

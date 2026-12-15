@@ -17,6 +17,7 @@ Uso:
   ompscan.py --csv saida.csv results/ir/*.ll     # uma linha por (arquivo, função)
   ompscan.py --json saida.json ...
   ompscan.py --binary gemm.polly-omp [...]       # usa objdump -dr (heurístico)
+  ompscan.py --functions '^kernel_' ...          # só funções cujo nome casa a regex
 
 Para o IR, compile com:  -S -emit-llvm -g -fno-inline-functions
 (-g dá a linha do fonte de cada região; -fno-inline-functions evita que os
@@ -411,12 +412,12 @@ def print_compare(all_rows):
         parts = r["file"].split(".")
         kernel, var = parts[0], (parts[1] if len(parts) > 2 else "-")
         by[kernel].append((var, r))
-    hdr = f"{'kernel':<16}{'variante':<14}{'função':<28}{'reg':>4}{'loop':>5}{'ws':>4}{'red':>4}{'bar':>4}  {'schedule':<24}{'iv':<6}linhas"
+    hdr = f"{'kernel':<16}{'variante':<17}{'função':<28}{'reg':>4}{'loop':>5}{'ws':>4}{'red':>4}{'bar':>4}  {'schedule':<24}{'iv':<6}linhas"
     print("\n" + hdr + "\n" + "-" * len(hdr))
     for kernel in sorted(by):
         for var, r in sorted(by[kernel], key=lambda x: x[0]):
             lines = r["src_lines"] or r["body_lines"]
-            print(f"{kernel:<16}{var:<14}{r['function'][:27]:<28}{r['parallel_regions']:>4}{r['regions_in_loop']:>5}"
+            print(f"{kernel:<16}{var:<17}{r['function'][:27]:<28}{r['parallel_regions']:>4}{r['regions_in_loop']:>5}"
                   f"{r['ws_loops']:>4}{r['reductions']:>4}{r['barriers']:>4}  {r['schedules'][:23]:<24}{r['iv_bits']:<6}{lines}")
         print()
 
@@ -426,6 +427,8 @@ def main():
     ap.add_argument("--binary", action="store_true", help="entradas são objetos/binários (objdump)")
     ap.add_argument("--csv"); ap.add_argument("--json")
     ap.add_argument("--quiet", action="store_true", help="não imprime o relatório em texto")
+    ap.add_argument("--functions", metavar="REGEX",
+                    help="só relata funções hospedeiras cujo nome casa a regex, ex.: '^kernel_'")
     ap.add_argument("--compare", action="store_true",
                     help="tabela lado a lado por kernel; arquivos nomeados <kernel>.<variante>.ll|.o")
     a = ap.parse_args()
@@ -444,6 +447,9 @@ def main():
                       for d in RE_DBG.findall(ln) if d in diloc and diloc[d][0] > 0}
                   for n, f in funcs.items()}
         rep = analyze(fc, cyc, fl if not binary else None)
+        if a.functions:
+            rx = re.compile(a.functions)
+            rep = {fn: r for fn, r in rep.items() if rx.search(fn)}
         all_json[p] = rep
         all_rows += list(rows(p, rep))
         if not a.quiet: print_report(p, rep)

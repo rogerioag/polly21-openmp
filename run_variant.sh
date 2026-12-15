@@ -68,5 +68,5 @@ for src in "${KERNELS[@]}"; do
   done
 done
 
-python3 "$HERE/ompscan.py" --quiet --csv "$OUT/omp-structure.csv" "$OUT"/ir/*.ll || true
+python3 "$HERE/ompscan.py" --quiet --functions '^kernel_' --csv "$OUT/omp-structure.csv" "$OUT"/ir/*.ll || true
 echo "Resultados acrescentados em $OUT"

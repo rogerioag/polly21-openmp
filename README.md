@@ -17,7 +17,7 @@ A comparação é feita de duas formas:
 | Arquivo | Função |
 |---|---|
 | `Dockerfile` | Compila clang + Polly + libomp do LLVM 21 (`llvmorg-21.1.8`) a partir da mesma revisão |
-| `run_polybench_polly.sh` | Compila e cronometra cada kernel em 3 variantes (`base`, `polly`, `polly-omp`) e guarda IR, assembly e manifest de cada execução |
+| `run_polybench_polly.sh` | Compila e cronometra cada kernel em 4 variantes (`base`, `polly`, `polly-omp`, `polly-omp-nopm`) e guarda IR, assembly e manifest de cada execução |
 | `run_variant.sh` | Compila e executa outra árvore já anotada (DawnCC, PolyBench-ACC) com os mesmos datasets e tamanhos, na mesma pasta de resultados |
 | `runtime-sizes/` | `pbsize.h` + `gen_sizes.py`: tamanhos do PolyBench lidos em tempo de execução |
 | `emit_ir.sh` | Gera `.ll` e `.o` de cada kernel de uma árvore de fontes, rotulados por variante |
@@ -39,7 +39,15 @@ O build do LLVM é demorado. Rode-o dentro do `tmux` ou do `screen` no servidor.
 
 ```bash
 ./run_polybench_polly.sh /work/pb "MEDIUM LARGE EXTRALARGE" 16 5
-TAG=sem-pattern ./run_polybench_polly.sh /work/pb LARGE 16 5   # rótulo na pasta
+TAG=teste ./run_polybench_polly.sh /work/pb LARGE 16 5        # rótulo na pasta
+VARIANTS="base polly-omp-nopm" ./run_polybench_polly.sh /work/pb LARGE 16 5   # só algumas variantes
+```
+
+`polly-omp-nopm` é o `polly-omp` com `-polly-pattern-matching-based-opts=false`.
+Sem essa flag, o Polly aplica a otimização de multiplicação de matrizes em
+gemm, 2mm e 3mm, que deixa esses kernels rápidos, mas sequenciais.
+
+```bash
 ```
 
 ### Variar o dataset só na execução
@@ -123,6 +131,7 @@ FLAGS_POLLY="-mllvm -polly -mllvm -polly-parallel -mllvm -polly-omp-backend=LLVM
 
 ./ompscan.py --quiet --compare --csv results/estrutura/omp.csv results/estrutura/ir/*.ll   # IR (preferido)
 ./ompscan.py --quiet --compare results/estrutura/obj/*.o                       # binários
+./ompscan.py --functions '^kernel_' results/estrutura/ir/*.ll           # ignora init_array etc.
 ./ompscan.py results/estrutura/ir/gemm.polly-omp.ll                            # relatório detalhado
 ```
 
